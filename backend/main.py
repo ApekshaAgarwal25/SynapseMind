@@ -12,7 +12,7 @@ load_dotenv()
 # Try to import Gemini service
 try:
     from  services.gemini_service  import GeminiService
-    gemini_service = GeminiService(model_name="gemini-2.5-flash")
+    gemini_service = GeminiService()
     print("✅ Gemini Service initialized successfully")
 except ImportError as e:
     print(f"⚠️  Could not import Gemini service: {e}")
