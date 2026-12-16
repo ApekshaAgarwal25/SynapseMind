@@ -7,8 +7,7 @@
     "activeTab",
     "contextMenus",
     "storage",
-    "notifications",   
-    "scripting"  
+    "scripting"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -19,12 +18,18 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/content.js"],
-      "css": ["src/content/content-styles.css"],
-      "run_at": "document_end",  
-      "all_frames": true,        
-      "match_about_blank": true  
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/content.js"
+      ],
+      "css": [
+        "src/content/content-styles.css"
+      ],
+      "run_at": "document_end",
+      "all_frames": true,
+      "match_about_blank": true
     }
   ],
   "action": {
@@ -43,8 +48,12 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["assets/*"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "assets/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }
