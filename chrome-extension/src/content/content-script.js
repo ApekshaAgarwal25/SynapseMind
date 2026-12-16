@@ -22,7 +22,7 @@ function captureSelection() {
           JSON.stringify(lastSelection)
         );
       } catch (e) {}
-      console.log("✅ Selection captured locally");
+      console.log(" Selection captured locally");
       tryToSaveToChrome(lastSelection);
     }
   } catch (error) {
@@ -54,7 +54,7 @@ function tryToSaveToChrome(selectionData) {
                 chrome.runtime.lastError.message
               );
             } else {
-              console.log("✅ Also saved to Chrome storage");
+              console.log(" Also saved to Chrome storage");
             }
           }
         );
@@ -100,7 +100,7 @@ function setupMessageListener() {
         return true;
       }
     );
-    console.log("✅ Message listener setup complete");
+    console.log(" Message listener setup complete");
   } catch (error) {
     console.log(
       "⚠️ Could not setup message listener (non-critical):",
