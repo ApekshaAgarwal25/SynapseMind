@@ -1,78 +1,36 @@
-import google.generativeai as genai
+"""Manual check that your Gemini API key and model work.
 
-# YOUR API KEY HERE
-YOUR_API_KEY = "AIzaSyBc0fXTWJSjiTpAnV2x2PzVULz18fOC0jk"
+Run from the backend folder (with your venv active):
+    python test_gemini.py
 
-def test_gemini_correct():
-    """Test with YOUR available models"""
-    
-    # Configure
-    genai.configure(api_key=YOUR_API_KEY)
-    
-    # YOUR available models from screenshot
-    models_to_try = [
-        'gemini-2.5-flash',        # Fast, should work
-        'gemini-2.5-flash-lite',   # Lightweight, likely free
-        'gemini-3-flash',          # Latest
-        'gemma-3-12b',             # Good for text
-        'gemma-3-27b',             # Better quality
-    ]
-    
-    for model_name in models_to_try:
-        try:
-            print(f"\n🔧 Testing: {model_name}")
-            
-            # Create model
-            model = genai.GenerativeModel(model_name)
-            
-            # Simple test
-            response = model.generate_content(
-                "Say 'Hello from Gemini' in a creative way",
-                generation_config={
-                    "temperature": 0.7,
-                    "max_output_tokens": 100,
-                }
-            )
-            
-            print(f"✅ SUCCESS with {model_name}!")
-            print(f"   Response: {response.text[:100]}...")
-            
-            # Test if it can handle longer text (for your project)
-            test_text = "Artificial intelligence helps students learn better."
-            summary_response = model.generate_content(
-                f"Summarize this in one sentence: {test_text}"
-            )
-            print(f"   Summary test: {summary_response.text[:80]}...")
-            
-            return model_name  # Return first working model
-            
-        except Exception as e:
-            error_msg = str(e)
-            if "404" in error_msg:
-                print(f"   ❌ Model not found (404)")
-            elif "quota" in error_msg.lower() or "429" in error_msg:
-                print(f"   ❌ Quota exceeded (429)")
-                print(f"      Wait 24 hours or use new API key")
-                break
-            else:
-                print(f"   ❌ Error: {error_msg[:80]}...")
-    
-    print("\n⚠️ No working models found.")
-    return None
+The key is read from backend/.env (GEMINI_API_KEY=...). Never paste a key into this file.
+"""
+import os
 
-if __name__ == "__main__":
-    print("=" * 60)
-    print("🔍 TESTING YOUR AVAILABLE GEMINI MODELS")
-    print("=" * 60)
-    
-    working_model = test_gemini_correct()
-    
-    if working_model:
-        print(f"\n🎉 USE THIS MODEL IN YOUR PROJECT: '{working_model}'")
-        print("\n📋 Add to your backend code:")
-        print(f'   model = genai.GenerativeModel("{working_model}")')
-    else:
-        print("\n🔧 If all models fail:")
-        print("   1. Wait 24 hours for quota reset")
-        print("   2. Create new Google account for fresh API key")
-        print("   3. Check: https://console.cloud.google.com/apis/api/generativelanguage.googleapis.com")
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+
+load_dotenv()
+api_key = os.getenv("GEMINI_API_KEY", "")
+
+if not api_key:
+    raise SystemExit("GEMINI_API_KEY not found. Add it to backend/.env first.")
+
+print(f"Key loaded: {len(api_key)} characters, starts with {api_key[:3]}")
+
+client = genai.Client(api_key=api_key)
+
+for model in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"]:
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents="Reply with one short sentence saying hello.",
+            config=types.GenerateContentConfig(
+                max_output_tokens=100,
+                thinking_config=types.ThinkingConfig(thinking_level="minimal"),
+            ),
+        )
+        print(f"OK   {model}: {response.text.strip()[:80]}")
+    except Exception as e:
+        print(f"FAIL {model}: {type(e).__name__}: {str(e)[:300]}")
