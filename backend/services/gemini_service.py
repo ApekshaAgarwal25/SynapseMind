@@ -1,5 +1,6 @@
 # backend/services/gemini_service.py - SIMPLIFIED VERSION
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 import json
 import os
 import re
@@ -16,42 +17,73 @@ if not GEMINI_API_KEY:
     print("⚠️  WARNING: GEMINI_API_KEY not found in environment")
 
 class GeminiService:
-    def __init__(self, model_name: str = "gemini-2.5-flash"):
+    def __init__(self, model_name: Optional[str] = None):
         """
         Initialize Gemini service
         """
         # Configure Gemini
-        genai.configure(api_key=GEMINI_API_KEY)
-        
-        self.model_name = model_name
-        self.model = genai.GenerativeModel(model_name)
+        self.client = genai.Client(api_key=GEMINI_API_KEY)
+        # Model can be changed without editing code: set GEMINI_MODEL in backend/.env
+        self.model_name = model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         
         # Rate limiting tracking
         self.last_request_time = 0
         self.request_count = 0
         self.daily_limit = 250000
-        self.minute_limit = 1
+        self.min_interval = 6  # seconds between requests (free tier allows ~10/min)
+        self._last_ok = None   # cached result of the last connection test
+        self._last_ok_time = 0
         
         print(f"✅ Gemini Service initialized")
-        print(f"   Model: {model_name}")
+        print(f"   Model: {self.model_name}")
     
     def _check_rate_limit(self):
-        """Simple rate limiting"""
+        """Simple rate limiting: keep a short gap between API calls"""
         current_time = time.time()
         time_since_last = current_time - self.last_request_time
         
-        if time_since_last < 60:
-            wait_time = 60 - time_since_last
+        if time_since_last < self.min_interval:
+            wait_time = self.min_interval - time_since_last
             print(f"⏳ Waiting {wait_time:.1f}s due to rate limit")
             time.sleep(wait_time)
         
         self.last_request_time = time.time()
         self.request_count += 1
+
+    def _generate(self, prompt: str, **config) -> str:
+        """Call Gemini and return the response text.
+        Thinking is kept minimal so the output budget is spent on the answer itself."""
+        if self.model_name.startswith("gemini-3"):
+            # Gemini 3 models: Google recommends default temperature/top_p/top_k
+            # and uses thinking_level (thinking_budget is no longer supported)
+            for key in ("temperature", "top_p", "top_k"):
+                config.pop(key, None)
+            thinking = types.ThinkingConfig(thinking_level="minimal")
+        else:
+            thinking = types.ThinkingConfig(thinking_budget=0)
+
+        try:
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(thinking_config=thinking, **config),
+            )
+        except Exception as e:
+            # Some models reject the thinking setting: retry once without it
+            if "thinking" not in str(e).lower():
+                raise
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(**config),
+            )
+        return response.text or ""
     
     def generate_summary(self, text: str, level: str = "quick") -> str:
         """
         Generate summary
         """
+        word_count = len(text.split()) if text else 0
         try:
             self._check_rate_limit()
             
@@ -69,7 +101,7 @@ class GeminiService:
 
             # Simple prompts
             if level == "quick":
-                prompt =prompt = f"""Provide a concise 5-6 sentence summary capturing the essence of this text.
+                prompt = f"""Provide a concise 5-6 sentence summary capturing the essence of this text.
 
                     Text:
                     {text}
@@ -83,7 +115,7 @@ class GeminiService:
 
 
             elif level == "detailed":
-                prompt =prompt = f"""Provide a comprehensive yet concise paragraph summary of this text.
+                prompt = f"""Provide a comprehensive yet concise paragraph summary of this text.
 
                           Text:
                           {text}
@@ -110,16 +142,14 @@ class GeminiService:
 
                         Ensure the summary is complete, coherent, and ends with a concluding statement."""
 
-            response = self.model.generate_content(
+            summary = self._generate(
                 prompt,
-                generation_config={
-                    "max_output_tokens": token_limits[level],
-                    "temperature": 0.3,
-                    "top_p": 0.8
-                    }
-            )
-            
-            summary = response.text.strip()
+                max_output_tokens=token_limits[level],
+                temperature=0.3,
+                top_p=0.8,
+            ).strip()
+            # The popup shows plain text, so drop markdown emphasis markers (*word* / **word**)
+            summary = re.sub(r'\*{1,2}([^*\n]+)\*{1,2}', r'\1', summary)
             print(f"📊 Generated {level} summary ({len(summary)} chars, {len(summary.split())} words)")
             
             return summary
@@ -179,18 +209,16 @@ class GeminiService:
             
             Keep it structured but concise."""
             
-            response = self.model.generate_content(
+            response_text = self._generate(
                 prompt,
-                generation_config={
-                    "max_output_tokens": 2000,  # Increased for hierarchy
-                    "temperature": 0.3,
-                    "top_p": 0.9,
-                    "top_k": 40
-                }
+                max_output_tokens=2000,  # Increased for hierarchy
+                temperature=0.3,
+                top_p=0.9,
+                top_k=40,
             )
             
             # Parse the structured response
-            mindmap_data = self._parse_structured_mindmap(response.text)
+            mindmap_data = self._parse_structured_mindmap(response_text)
             
             # Build nodes and connections
             return self._build_mindmap_structure(mindmap_data)
@@ -260,6 +288,7 @@ class GeminiService:
         nodes = []
         edges = []
         node_id_counter = 0
+        central_id = None
         
         # Add central topic node
         if data["central_topic"]:
@@ -425,76 +454,6 @@ class GeminiService:
       return text
 
 
-    def _parse_concepts(self, text: str) -> list:
-        """Parse concepts from response"""
-        concepts = []
-        
-        # Remove markdown code blocks
-        text = text.replace('```', '').replace('```json', '').replace('```python', '')
-        
-        # Try JSON parsing
-        try:
-            if '[' in text and ']' in text:
-                json_str = text[text.find('['):text.find(']')+1]
-                concepts = json.loads(json_str)
-                return concepts[:5]
-        except:
-            pass
-        
-        # Try line-by-line parsing
-        lines = [line.strip() for line in text.split('\n') if line.strip()]
-        
-        for line in lines:
-            # Remove numbers and bullets
-            clean_line = re.sub(r'^[\d\-•\.\s]+', '', line)
-            if clean_line and len(clean_line) < 50:
-                concepts.append(clean_line)
-        
-        return concepts[:5] if concepts else ["Main Concept", "Key Point 1", "Key Point 2"]
-    
-    def _build_mindmap(self, concepts: list) -> Dict[str, Any]:
-        """Build mind map structure"""
-        if not concepts:
-            concepts = ["Main Topic", "Sub Topic 1", "Sub Topic 2"]
-        
-        nodes = []
-        for i, concept in enumerate(concepts):
-            nodes.append({
-                "id": str(i + 1),
-                "label": concept[:30],
-                "type": "main" if i == 0 else "sub"
-            })
-        
-        edges = []
-        if len(nodes) > 1:
-            for i in range(2, len(nodes) + 1):
-                edges.append({
-                    "source": "1",
-                    "target": str(i),
-                    "label": "includes"
-                })
-        
-        return {"nodes": nodes, "edges": edges}
-    
-    def _create_fallback_mindmap(self, text: str) -> Dict[str, Any]:
-        """Create fallback mind map"""
-        # Extract some words as concepts
-        words = [w for w in text.split() if len(w) > 4][:3]
-        if not words:
-            words = ["Learning", "AI", "Technology"]
-        
-        return {
-            "nodes": [
-                {"id": "1", "label": words[0], "type": "main"},
-                {"id": "2", "label": words[1] if len(words) > 1 else "Concept 1", "type": "sub"},
-                {"id": "3", "label": words[2] if len(words) > 2 else "Concept 2", "type": "sub"}
-            ],
-            "edges": [
-                {"source": "1", "target": "2", "label": "includes"},
-                {"source": "1", "target": "3", "label": "relates"}
-            ]
-        }
-    
     def get_usage_stats(self) -> dict:
         """Get usage statistics"""
         return {
@@ -505,17 +464,16 @@ class GeminiService:
         }
     
     def test_connection(self) -> bool:
-        """Test Gemini connection"""
+        """Test Gemini connection (result cached for 5 minutes so /health stays fast)"""
+        if not GEMINI_API_KEY:
+            return False
+        if self._last_ok is not None and time.time() - self._last_ok_time < 300:
+            return self._last_ok
         try:
-            if not GEMINI_API_KEY:
-                return False
-            
-            self._check_rate_limit()
-            response = self.model.generate_content(
-                "Hello",
-                generation_config={"max_output_tokens": 10}
-            )
-            return bool(response.text)
+            text = self._generate("Reply with the word: ok", max_output_tokens=20)
+            self._last_ok = bool(text.strip())
         except Exception as e:
             print(f"Connection test failed: {e}")
-            return False
+            self._last_ok = False
+        self._last_ok_time = time.time()
+        return self._last_ok
