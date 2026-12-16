@@ -4,7 +4,7 @@
   "description": "Chrome extension for instant summaries and mind maps",
   "type": "module",
   "scripts": {
-    "build": "vite build && xcopy /y manifest.json dist\\ && xcopy /y src\\content\\*.css dist\\src\\content\\ && xcopy /y public dist\\public\\ /E",
+    "build": "vite build && copyfiles manifest.json dist && copyfiles -u 2 \"src/content/*.css\" dist/src/content && copyfiles -u 0 \"public/**/*\" dist",
     "preview": "vite preview"
   },
   "dependencies": {
