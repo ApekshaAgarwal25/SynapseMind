@@ -117,7 +117,7 @@ const SummaryView = ({ selectedText, loading, generatedContent, onGenerate, onCo
           <h3 className="font-medium mb-2">Ready to Generate</h3>
           <p className="text-sm">Select a summary level and click "Generate Summary"</p>
           <div className="mt-4 text-xs space-y-1">
-            <p><span className="font-medium text-green-400">Quick:</span> 1-2 sentence overview</p>
+            <p><span className="font-medium text-green-400">Quick:</span> 5-6 sentence overview</p>
             <p><span className="font-medium text-blue-400">Detailed:</span> Comprehensive paragraph</p>
             <p><span className="font-medium text-purple-400">Academic:</span> Structured analysis with bullet points</p>
           </div>
