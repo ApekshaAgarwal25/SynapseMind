@@ -1,5 +1,6 @@
 // chrome-extension/src/utils/api.js - COMPLETE FIXED VERSION
-const API_BASE_URL = 'http://localhost:8000'; // Your backend URL
+// Backend URL: set VITE_API_URL in chrome-extension/.env to point at a deployed backend
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 // ============================================
 // TEXT SELECTION FUNCTIONS
@@ -229,6 +230,17 @@ export const getSelectedText = async () => {
 // ============================================
 
 /**
+ * Turn a failed request into a clear message for the user
+ */
+const toFriendlyError = (error) => {
+  const msg = String(error && error.message ? error.message : error);
+  if (error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg)) {
+    return new Error(`Cannot reach the SynapseMind backend at ${API_BASE_URL}. Make sure it is running.`);
+  }
+  return new Error(msg);
+};
+
+/**
  * Generate summary using your working backend
  */
 export const generateSummary = async (text, level = 'quick') => {
@@ -266,19 +278,7 @@ export const generateSummary = async (text, level = 'quick') => {
   } catch (error) {
     console.error('❌ Summary API Error:', error);
     
-    // Fallback mock data only if backend is completely down
-    const mockSummaries = {
-      quick: "Quick AI summary: " + text.substring(0, 100) + "...",
-      detailed: "Detailed AI analysis: " + text.substring(0, 200) + "... This text contains important concepts that can be analyzed further.",
-      academic: "Academic Summary:\n• Thesis: Main argument presented\n• Methodology: Analytical approach\n• Findings: Key points identified\n• Implications: Practical applications\n• Conclusion: Summary of analysis"
-    };
-    
-    return {
-      success: true, // Still success for demo
-      summary: mockSummaries[level] || mockSummaries.quick,
-      level: level,
-      isMock: true
-    };
+    throw toFriendlyError(error);
   }
 };
 
@@ -318,24 +318,7 @@ export const generateMindMap = async (text) => {
   } catch (error) {
     console.error('❌ Mind Map API Error:', error);
     
-    // Fallback mock data
-    return {
-      success: true,
-      nodes: [
-        { id: '1', label: text.substring(0, 30) || 'Main Concept', type: 'main' },
-        { id: '2', label: 'Key Point 1', type: 'sub' },
-        { id: '3', label: 'Key Point 2', type: 'sub' },
-        { id: '4', label: 'Supporting Detail', type: 'detail' },
-        { id: '5', label: 'Related Concept', type: 'sub' }
-      ],
-      edges: [
-        { source: '1', target: '2', label: 'includes' },
-        { source: '1', target: '3', label: 'relates to' },
-        { source: '2', target: '4', label: 'supports' },
-        { source: '1', target: '5', label: 'connected to' }
-      ],
-      isMock: true
-    };
+    throw toFriendlyError(error);
   }
 };
 
