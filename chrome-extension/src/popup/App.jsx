@@ -1,5 +1,4 @@
-// chrome-extension/src/popup/App.js - COMPLETELY UPDATED WITH YOUR DESIGN
-// chrome-extension/src/popup/App.jsx - FIXED VERSION
+// chrome-extension/src/popup/App.jsx
 import React, { useState, useEffect } from 'react';
 import SummaryView from './SummaryView.jsx';
 import MindMapView from './MindMapView.jsx';
@@ -150,61 +149,62 @@ const handleCopy = (text) => {
   };
 
   const renderSelectedTextPreview = () => {
-  const isPlaceholder = selectedText.includes("No text selected") || 
-                        selectedText.includes("Error loading") ||
-                        selectedText.length < 20;
-  
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-4", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between mb-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-sm font-medium text-slate-300", children: "Selected Text" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            onClick: loadSelectedText,
-            className: "text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded transition-colors",
-            children: "🔄 Refresh"
-          }
-        ),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            onClick: () => {
-              // Clear storage and reload
-              chrome.storage.local.clear(() => {
-                loadSelectedText();
-              });
-            },
-            className: "text-xs px-2 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-300 rounded transition-colors",
-            children: "Clear Cache"
-          }
-        )
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `p-3 rounded-lg ${isPlaceholder ? "bg-slate-800/50 border-dashed" : "bg-slate-800"} border border-slate-700`, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `text-sm ${isPlaceholder ? "text-slate-400 italic" : "text-slate-200"} line-clamp-4`, children: 
-        selectedText.length > 300 ? selectedText.substring(0, 300) + "..." : selectedText
-      }),
-      !isPlaceholder && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex justify-between items-center mt-2 text-xs text-slate-400", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-          selectedText.length,
-          " characters"
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "button",
-          {
-            onClick: () => handleCopy(selectedText),
-            className: "flex items-center gap-1 hover:text-slate-300",
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 12 }),
-              " Copy"
-            ]
-          }
-        )
-      ] })
-    ] })
-  ] });
-};
+    const isPlaceholder =
+      selectedText.includes("No text selected") ||
+      selectedText.includes("Error loading") ||
+      selectedText.length < 20;
+
+    return (
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-medium text-slate-300">Selected Text</span>
+          <div className="flex gap-2">
+            <button
+              onClick={loadSelectedText}
+              className="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded transition-colors"
+            >
+              🔄 Refresh
+            </button>
+            <button
+              onClick={() => {
+                // Only clear the cached selection - keep saved history intact
+                chrome.storage.local.remove(["lastSelection"], () => {
+                  loadSelectedText();
+                });
+              }}
+              className="text-xs px-2 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-300 rounded transition-colors"
+            >
+              Clear Cache
+            </button>
+          </div>
+        </div>
+        <div
+          className={`p-3 rounded-lg ${
+            isPlaceholder ? "bg-slate-800/50 border-dashed" : "bg-slate-800"
+          } border border-slate-700`}
+        >
+          <p
+            className={`text-sm ${
+              isPlaceholder ? "text-slate-400 italic" : "text-slate-200"
+            } line-clamp-4`}
+          >
+            {selectedText.length > 300 ? selectedText.substring(0, 300) + "..." : selectedText}
+          </p>
+          {!isPlaceholder && (
+            <div className="flex justify-between items-center mt-2 text-xs text-slate-400">
+              <span>{selectedText.length} characters</span>
+              <button
+                onClick={() => handleCopy(selectedText)}
+                className="flex items-center gap-1 hover:text-slate-300"
+              >
+                <Copy size={12} /> Copy
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="w-[380px] min-h-[500px] p-4 bg-gradient-to-br from-slate-900 to-slate-800 text-white">
